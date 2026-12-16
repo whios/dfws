@@ -36,6 +36,8 @@
   const staff = () => !readOnly && ['manager', 'brand_admin', 'ai_officer'].includes(profile?.role);
   const personnelAdmin = () => !readOnly && ['manager', 'ai_officer'].includes(profile?.role);
   const brandAdmin = () => profile?.role === 'brand_admin';
+  // partner_id identifies the maintainer; uploaded_by preserves who submitted it.
+  const ownsSkill = (resource) => Boolean(profile?.role === 'partner' && profile.account_status !== 'disabled' && profile.partner_id && resource?.partner_id === profile.partner_id);
   const managementBrand = () => profile?.management_brand || null;
   const requireWritable = () => {
     if (localPreview) throw new Error('本地审核版只读取云端数据，禁止修改或发送通知。');
@@ -183,10 +185,22 @@
       window.location.reload();
     });
     document.querySelector('#sign-out')?.addEventListener('click', async (event) => {
-      await client.auth.signOut();
-      const redirect = event.currentTarget.dataset.signOutRedirect;
-      if (redirect) window.location.replace(redirect);
-      else window.location.reload();
+      const button = event.currentTarget;
+      const redirect = button.dataset.signOutRedirect;
+      const label = button.textContent;
+      button.disabled = true;
+      button.textContent = '正在退出…';
+      try {
+        const { error } = await client.auth.signOut();
+        if (error) throw error;
+        if (redirect) window.location.replace(redirect);
+        else window.location.reload();
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = label;
+        window.alert('退出未完成，请检查网络后重试。');
+        console.error('Sign out failed', error);
+      }
     });
     const { data: { session } } = await client.auth.getSession();
     if (isPasswordSetupRedirect) {
@@ -510,7 +524,7 @@
   async function resubmitSkill(resource, values, file) {
     requireWritable();
     const newVersion = resource?.status === 'published';
-    if (!profile || profile.role !== 'partner' || resource?.uploaded_by !== profile.id || !['published','rejected'].includes(resource.status)) throw new Error('只能修改本人被退回或已发布的成果。');
+    if (!ownsSkill(resource) || !['published','rejected'].includes(resource.status)) throw new Error('只能修改归属本人且被退回或已发布的成果。');
     if (newVersion && !String(values.changeNote || '').trim()) throw new Error('请填写本次更新说明。');
     if (file?.size > 200 * 1024 * 1024) throw new Error('单个文件最大支持 200MB。');
     if (values.showcaseFile?.size > 200 * 1024 * 1024) throw new Error('成果展示附件最大支持 200MB。');
@@ -552,18 +566,10 @@
         if (error) throw error;
         return data;
       }
-      const { data, error } = await client.from('skill_resources').update({
-        title: values.title,
-        description,
-        visibility_scope: values.visibilityScope || 'all_partners',
-        file_name: fileName,
-        file_path: filePath,
-        mime_type: mimeType,
-        size_bytes: sizeBytes,
-        status: 'pending',
-        review_note: null,
-        updated_at: new Date().toISOString()
-      }).eq('id', resource.id).eq('uploaded_by', profile.id).eq('status', 'rejected').select().single();
+      const { data, error } = await client.rpc('resubmit_returned_skill', {
+        target_resource: resource.id,
+        changes: { title: values.title, description, visibility_scope: values.visibilityScope || 'all_partners', file_name: fileName, file_path: filePath, mime_type: mimeType, size_bytes: sizeBytes, tested: values.tested === true }
+      });
       if (error) throw error;
       return data;
     } catch (error) {
@@ -757,6 +763,7 @@
     if (error) throw error;
     return sendReviewEmailIfNeeded(id, before.status, values.status);
   }
+  window.DfwsSkillOwnership = { owns: ownsSkill };
   window.DfwsVersions = { list: listSkillVersions, review: reviewSkillVersion, preview: previewSkillVersion };
   // 仅云端完全为空时允许执行一次初始迁移；后续会话一律以云端数据初始化。
   const canBootstrap = () => !localPreview && !readOnly && Boolean(profile) && staff() && !remoteHasData;

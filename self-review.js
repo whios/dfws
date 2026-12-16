@@ -203,7 +203,7 @@
   }
   function renderSubmissions(data, campaigns = evaluationCampaigns) {
     const profile = window.DfwsCloud.profile;
-    const ownResources = data.resources.filter((resource) => resource.uploaded_by === profile?.id);
+    const ownResources = data.resources.filter((resource) => window.DfwsSkillOwnership.owns(resource));
     const returned = ownResources.filter((resource) => resource.status === 'rejected');
     $('#submission-count').textContent = `${ownResources.length} 项提交`;
     $('#submission-returned-count').textContent = returned.length;
@@ -215,7 +215,7 @@
       const evaluation = evaluationsByResource.get(resource.id);
       const evaluationSummary = evaluation ? `<div class="submission-evaluation"><strong>伙伴应用效果评价</strong><span>已评价 ${evaluation.response_count} / ${evaluation.target_count} 人 · 提效 ${evaluation.efficiency_count} 人 · 提质 ${evaluation.quality_count} 人 · 暂无明显效果 ${evaluation.no_effect_count} 人</span></div>` : '';
       return `<article class="submission-card"><div><h3>${esc(resource.title)}</h3><p>${esc(resource.file_name)} · 提交于 ${new Date(resource.created_at).toLocaleString('zh-CN', { hour12: false })}</p>${returnedNote}${publishedNote}${evaluationSummary}</div><div class="submission-side"><span class="submission-status ${esc(resource.status)}">${reviewStatusLabel(resource.status)}</span>${resource.status === 'rejected' ? `<button class="button secondary" data-resubmit="${resource.id}">重新提交</button>` : ''}</div></article>`;
-    }).join('') : '<p class="empty">你还没有提交成果。完成提交后，审核进度会显示在这里。</p>';
+    }).join('') : '<p class="empty">暂无归属你的成果。本人提交或管理员代提交后，审核进度会显示在这里。</p>';
     for (const [index, card] of [...$('#submission-list').querySelectorAll('.submission-card')].entries()) {
       const resource = ownResources[index];
       const versions = versionState.versions.filter(v => v.resource_id === resource.id);
@@ -366,7 +366,7 @@
       const ratings = await window.DfwsCloud.listSkillRatingSummaries(resources.resources).catch((error) => { console.warn('评分数据加载失败', error); return []; });
       resourceData = { ...resources, ratings };
       if (restoredResubmissionId) {
-        const resource = resourceData.resources.find((item) => item.id === restoredResubmissionId && item.uploaded_by === window.DfwsCloud.profile?.id && ['rejected','published'].includes(item.status));
+        const resource = resourceData.resources.find((item) => item.id === restoredResubmissionId && window.DfwsSkillOwnership.owns(item) && ['rejected','published'].includes(item.status));
         if (resource) {
           const latest = versionState.versions.find(v => v.resource_id === resource.id);
           resubmittingResource = resource.status === 'published' && latest?.status === 'rejected' && latest.version_number === Number(resource.version_number || 1) + 1 ? { ...resource, ...latest.payload } : resource;
@@ -414,7 +414,7 @@
     const id = event.target.dataset.resubmit;
     if (!id) return;
     const resource = resourceData.resources.find((item) => item.id === id);
-    if (!resource || !['rejected','published'].includes(resource.status) || resource.uploaded_by !== window.DfwsCloud.profile?.id) return;
+    if (!resource || !['rejected','published'].includes(resource.status) || !window.DfwsSkillOwnership.owns(resource)) return;
     if (resource.status === 'published' && (!versionState.available || versionState.versions.some(v => v.resource_id === resource.id && v.status === 'pending'))) return;
     const latest = versionState.versions.find(v => v.resource_id === id);
     const original = resource;
