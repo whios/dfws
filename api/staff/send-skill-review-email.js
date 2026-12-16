@@ -188,7 +188,7 @@ export default async function handler(request, response) {
     }
 
     const kind = status === 'published' ? 'skill_published' : 'skill_rejected';
-    const notices = await supabaseFetch(`/rest/v1/notifications?skill_resource_id=eq.${encodeURIComponent(resourceId)}&kind=eq.${kind}&email_sent_at=is.null&email_send_started_at=is.null&select=id&order=created_at.desc&limit=1`, { headers: serviceHeaders() });
+    const notices = await supabaseFetch(`/rest/v1/notifications?skill_resource_id=eq.${encodeURIComponent(resourceId)}&kind=eq.${kind}&email_sent_at=is.null&email_send_started_at=is.null&select=id,recipient_id&order=created_at.desc&limit=1`, { headers: serviceHeaders() });
     const notice = notices?.[0];
     if (!notice) return reply(response, 200, { ok: true, delivered: false, message: '该审核结果无需重复发送邮件。' });
 
@@ -200,7 +200,7 @@ export default async function handler(request, response) {
     if (!claimed?.length) return reply(response, 200, { ok: true, delivered: false, message: '该审核邮件正在发送或已发送。' });
     claimedNoticeId = notice.id;
 
-    const profiles = await supabaseFetch(`/rest/v1/profiles?id=eq.${encodeURIComponent(resource.uploaded_by)}&select=email,display_name`, { headers: serviceHeaders() });
+    const profiles = await supabaseFetch(`/rest/v1/profiles?id=eq.${encodeURIComponent(notice.recipient_id)}&select=email,display_name`, { headers: serviceHeaders() });
     const recipient = profiles?.[0];
     if (!recipient?.email) throw new Error('该成果提交人未绑定有效邮箱。');
 
