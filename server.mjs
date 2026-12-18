@@ -13,6 +13,7 @@ import updateProfile from './api/staff/update-profile.js';
 import editPerson from './api/staff/edit-person.js';
 import listSkillDownloads from './api/staff/list-skill-downloads.js';
 import listProfiles from './api/staff/list-profiles.js';
+import listOperationAuditLogs from './api/staff/list-operation-audit-logs.js';
 import listBrandReviewProgress from './api/staff/list-brand-review-progress.js';
 import setAccountStatus from './api/staff/set-account-status.js';
 
@@ -30,6 +31,7 @@ const apiHandlers = new Map([
   ['/api/staff/edit-person', editPerson],
   ['/api/staff/list-skill-downloads', listSkillDownloads],
   ['/api/staff/list-profiles', listProfiles],
+  ['/api/staff/list-operation-audit-logs', listOperationAuditLogs],
   ['/api/staff/list-brand-review-progress', listBrandReviewProgress],
   ['/api/staff/set-account-status', setAccountStatus]
 ]);

@@ -252,11 +252,14 @@
     if (error) throw error;
     return data || [];
   }
-  async function listOperationAuditLogs() {
+  async function listOperationAuditLogs(page = 1) {
     if (!personnelAdmin()) throw new Error('仅 AI 应用官和负责人可以查看操作日志。');
-    const { data, error } = await client.rpc('list_operation_audit_logs', { max_rows: 100 });
-    if (error) throw error;
-    return data || [];
+    const { data: { session } } = await client.auth.getSession();
+    if (!session?.access_token) throw new Error('登录状态已失效。');
+    const response = await fetch(`/api/staff/list-operation-audit-logs?page=${encodeURIComponent(page)}`, { headers: { Authorization: `Bearer ${session.access_token}` } });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || '日志读取失败。');
+    return data;
   }
   async function updateProfile(id, values) {
     requireWritable();
