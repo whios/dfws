@@ -10,7 +10,7 @@ function permissions() {
     <div id="permission-kpis" class="permission-kpis"></div>
     <div class="toolbar"><input id="profile-search" placeholder="搜索姓名、邮箱、品牌或部门" /><select id="profile-brand"><option value="">全部品牌</option></select><select id="profile-role"><option value="">全部角色</option></select><select id="profile-binding"><option value="">全部绑定状态</option><option value="bound">已绑定伙伴</option><option value="unbound">待绑定</option><option value="conflict">绑定冲突</option></select><span class="sub" id="profile-count"></span></div>
     <article class="card table-wrap"><table class="table permission-table"><thead><tr><th>账号</th><th>品牌 / 部门</th><th>当前角色</th><th>绑定伙伴与保存</th><th>状态</th><th>账户操作</th></tr></thead><tbody id="profile-body"><tr><td colspan="6" class="empty">正在加载账号...</td></tr></tbody></table></article>
-    <article class="card table-wrap operation-audit-card"><div class="section-head"><div><h2>操作日志</h2><p>记录成果审核、发布和下架的实际操作者；历史操作不会补写。</p></div><button class="button secondary" type="button" id="refresh-operation-audit">刷新日志</button></div><table class="table"><thead><tr><th>时间</th><th>操作</th><th>成果</th><th>品牌</th><th>操作人</th></tr></thead><tbody id="operation-audit-body"><tr><td colspan="5" class="empty">正在加载操作日志...</td></tr></tbody></table></article>
+    <article class="card table-wrap operation-audit-card"><div class="section-head"><div><h2>操作日志</h2><p>每页 50 条，可翻页查看历史记录。成果归属人与实际操作人分别显示；未记录的历史操作不推测补写。</p></div><button class="button secondary" type="button" id="refresh-operation-audit">刷新日志</button></div><table class="table"><thead><tr><th>时间</th><th>操作</th><th>成果</th><th>品牌</th><th>成果归属人</th><th>实际操作人</th></tr></thead><tbody id="operation-audit-body"><tr><td colspan="6" class="empty">正在加载操作日志...</td></tr></tbody></table><div class="section-head"><button class="button secondary" id="audit-prev" type="button" disabled>上一页</button><span id="audit-page-summary" aria-live="polite"></span><button class="button secondary" id="audit-next" type="button" disabled>下一页</button></div></article>
     <dialog id="partner-picker-dialog" class="dialog"><form method="dialog"><header><h2>选择绑定伙伴</h2><button class="icon-button" value="cancel" aria-label="关闭">x</button></header><div class="toolbar partner-picker-tools"><select id="partner-picker-brand"><option value="">全部品牌</option></select><input id="partner-picker-search" placeholder="搜索姓名或部门" /><span class="sub" id="partner-picker-count"></span></div><div class="partner-picker-list" id="partner-picker-list"></div><footer><button value="cancel" class="button secondary">取消</button></footer></form></dialog>
     <dialog id="edit-person-dialog" class="dialog"><form id="edit-person-form"><header><h2>编辑人员</h2><button class="icon-button" type="button" data-close-edit-person aria-label="关闭">x</button></header><p class="sub" id="edit-person-account"></p><div class="form-grid"><label>姓名<input id="edit-person-name" required maxlength="40" autocomplete="name" /></label><label>所属品牌<select id="edit-person-brand" required></select></label></div><p class="personnel-form-note" id="edit-person-note"></p><footer><button class="button secondary" type="button" data-close-edit-person>取消</button><button class="button primary" type="submit">保存变更</button></footer></form></dialog>
     <dialog id="create-partner-binding-dialog" class="dialog"><form id="create-partner-binding-form"><header><h2>补建伙伴档案并绑定</h2><button class="icon-button" type="button" data-close-create-partner aria-label="关闭">x</button></header><p class="sub" id="create-partner-account"></p><p class="personnel-form-note">仅创建伙伴档案并绑定当前账号，不创建新账号、不发送邀请邮件。保存时会同时应用此账号当前选择的角色。</p><div class="form-grid"><label>伙伴姓名<input id="create-partner-name" required maxlength="40" readonly /></label><label>所属品牌<select id="create-partner-brand" required><option value="" selected disabled>请选择品牌</option>${editableBrands.map((brand) => `<option value="${esc(brand)}">${esc(brand)}</option>`).join('')}</select></label><label class="full">所属部门<input id="create-partner-department" required maxlength="80" placeholder="例如：品牌运营部" /></label></div><footer><button class="button secondary" type="button" data-close-create-partner>取消</button><button class="button primary" type="submit">创建并绑定</button></footer></form></dialog>
@@ -26,7 +26,8 @@ function permissions() {
   let selectedOrganizationUnitId = null;
   let organizationBindingPlans = [];
   let organizationInvitationPersonIds = new Set();
-  let operationAuditLogs = [];
+  let auditPage = 1;
+  let auditBusy = false;
   let editingPersonProfileId = null;
   let createPartnerBindingProfileId = null;
   const partnerOption = (partner) => `<option value="${esc(partner.id)}">${esc(partner.owner_name)} · ${esc(partner.brand)} · ${esc(partner.department)}</option>`;
@@ -139,17 +140,30 @@ function permissions() {
       ? '账号会创建并发送设置密码邮件，但不会获得伙伴端提交权限，后续可在列表中补充绑定。'
       : '创建后会立即发送设置密码邮件。伙伴角色绑定成功后，只能查看和提交自己的数据。';
   };
+  const loadAudit = async (page = 1) => {
+    if (auditBusy) return;
+    auditBusy = true;
+    $('#audit-prev').disabled = true;
+    $('#audit-next').disabled = true;
+    $('#refresh-operation-audit').disabled = true;
+    try {
+      const result = await window.DfwsCloud.listOperationAuditLogs(page);
+      const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
+      if (page > pages) { auditBusy = false; return loadAudit(pages); }
+      auditPage = result.page;
+      $('#operation-audit-body').innerHTML = result.rows.map((log) => `<tr><td>${new Date(log.created_at).toLocaleString('zh-CN', { hour12: false })}</td><td><strong>${esc(log.action)}</strong></td><td>${esc(log.target_name)}</td><td>${esc(log.brand || '未填写')}</td><td>${esc(log.owner_name || (log.target_type === 'skill_resource' ? '归属信息已不可用' : '—'))}<br><span class="sub">${esc(log.department || '')}</span></td><td>${esc(log.actor_name)}<br><span class="sub">${esc(log.actor_email || '')}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">暂无操作日志</td></tr>';
+      $('#audit-page-summary').textContent = `共 ${result.total} 条 · 第 ${auditPage} / ${pages} 页`;
+      $('#audit-prev').disabled = auditPage <= 1;
+      $('#audit-next').disabled = auditPage >= pages;
+    } catch (error) {
+      $('#operation-audit-body').innerHTML = `<tr><td colspan="6" class="empty">操作日志加载失败：${esc(error.message)}</td></tr>`;
+      $('#audit-page-summary').textContent = '请点击刷新日志重试';
+    } finally { auditBusy = false; $('#refresh-operation-audit').disabled = false; }
+  };
   const load = async () => {
     try {
-      const [profiles, auditResult] = await Promise.all([
-        window.DfwsCloud.listProfiles(),
-        window.DfwsCloud.listOperationAuditLogs().then((rows) => ({ rows })).catch((error) => ({ error }))
-      ]);
+      const [profiles] = await Promise.all([window.DfwsCloud.listProfiles(), loadAudit(1)]);
       data = profiles;
-      operationAuditLogs = auditResult.rows || [];
-      $('#operation-audit-body').innerHTML = auditResult.error
-        ? `<tr><td colspan="5" class="empty">操作日志暂不可用：${esc(auditResult.error.message || '请先完成数据库升级')}</td></tr>`
-        : operationAuditLogs.map((log) => `<tr><td>${new Date(log.created_at).toLocaleString('zh-CN', { hour12: false })}</td><td><strong>${esc(log.action)}</strong></td><td>${esc(log.target_name)}</td><td>${esc(log.brand || '未填写')}</td><td>${esc(log.actor_name || '系统')}<br><span class="sub">${esc(roleName.get(log.actor_role) || '')}</span></td></tr>`).join('') || '<tr><td colspan="5" class="empty">暂无操作日志</td></tr>';
       const partnersById = new Map(data.partners.map((partner) => [partner.id, partner]));
       const bindingCounts = new Map();
       data.profiles.forEach((profile) => { if (profile.partner_id) bindingCounts.set(profile.partner_id, (bindingCounts.get(profile.partner_id) || 0) + 1); });
@@ -280,7 +294,9 @@ function permissions() {
     catch (error) { $('#organization-tree').innerHTML = `<div class="empty">${esc(error.message || '组织通讯录加载失败')}</div>`; }
   };
   $('#refresh-profiles').onclick = load;
-  $('#refresh-operation-audit').onclick = load;
+  $('#refresh-operation-audit').onclick = () => loadAudit(1);
+  $('#audit-prev').onclick = () => loadAudit(auditPage - 1);
+  $('#audit-next').onclick = () => loadAudit(auditPage + 1);
   $('#person-bind-mode').onchange = setCreateMode;
   $('#person-partner').onchange = () => {
     const partner = data?.partners.find((item) => item.id === $('#person-partner').value);

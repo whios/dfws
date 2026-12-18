@@ -36,6 +36,8 @@ jobs:
           node --check api/staff/edit-person.js
           node --check api/staff/list-skill-downloads.js
           node --check api/staff/list-profiles.js
+          node --check api/staff/list-operation-audit-logs.js
+          node tests/operation-audit.mjs
           node --check api/staff/list-brand-review-progress.js
           node --check api/staff/set-account-status.js
 
