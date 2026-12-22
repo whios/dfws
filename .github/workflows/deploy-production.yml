@@ -41,6 +41,13 @@ jobs:
           node --check api/staff/list-brand-review-progress.js
           node --check api/staff/set-account-status.js
 
+      - name: Validate file version display
+        run: |
+          node --check file-version.js
+          node --check skills.js
+          node --check self-review.js
+          node tests/file-version.client.mjs
+
       - name: Package application files
         uses: actions/upload-artifact@v4
         with:

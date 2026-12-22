@@ -319,3 +319,10 @@ a.nav-item { text-decoration: none; }
 #skill-version-queue label { display: grid; gap: 6px; margin: 14px 0; }
 #skill-version-queue textarea { width: 100%; min-height: 80px; max-width: 100%; resize: vertical; font: inherit; border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; }
 .skill-version-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* 文件版本与可用等级分开标注，长状态可换行。 */
+.file-version-group { display: inline-flex; flex-wrap: wrap; gap: 6px; max-width: 100%; min-width: 0; vertical-align: middle; }
+.file-version { display: inline-block; padding: 3px 8px; border-radius: 6px; background: #edf5f4; color: #164e52; font-size: 12px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+.file-version-review { background: #fff4df; color: #805400; }
+
+.skill-card-top { flex-wrap: wrap; }
