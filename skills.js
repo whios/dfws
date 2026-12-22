@@ -11,6 +11,20 @@ function renderSkillVersionText(value) {
   }
   return html + escape(text.slice(offset));
 }
+function skillListNumber(index) {
+  return String(index + 1).padStart(2, '0');
+}
+function skillListSummary(resources) {
+  const result = { published: 0, skill: 0, workflow: 0, digital: 0, other: 0, pending: 0, rejected: 0, archived: 0, downloads: 0 };
+  for (const resource of resources) {
+    if (resource.status in result && ['published', 'pending', 'rejected', 'archived'].includes(resource.status)) result[resource.status]++;
+    result.downloads += Number(resource.download_count) || 0;
+    if (resource.status !== 'published') continue;
+    const type = String(resource.description || '').match(/(?:^|\n)成果类型[：:]\s*([^\n]+)/)?.[1]?.trim().toLowerCase();
+    result[type === 'skill' ? 'skill' : type === '工作流' ? 'workflow' : type === '数字员工' ? 'digital' : 'other']++;
+  }
+  return result;
+}
 function skills() {
   const view = $('#skills');
   const canReview = Boolean(window.DfwsCloud?.staff?.());
@@ -85,11 +99,11 @@ function skills() {
       const hasPendingVersion = versions.some(v => v.resource_id === resource.id && v.status === 'pending');
       return (!query || text.includes(query)) && (!brand || resource.partners?.brand === brand) && (!department || resource.partners?.department === department) && (!status || resource.status === status || (status === 'pending' && hasPendingVersion)) && (!initialFilters.resourceId || resource.id === initialFilters.resourceId);
     });
-    const published = resources.filter((resource) => resource.status === 'published').length;
+    const counts = skillListSummary(filtered);
     const evaluationsByResource = new Map(evaluationSummaries.map((item) => [item.resource_id, item]));
-    $('#skill-filter-count').textContent = `当前显示 ${filtered.length} / ${resources.length} 项成果`;
-    $('#skill-library-summary').innerHTML = `<button type="button" class="skill-summary-filter" data-filter-published title="只查看已发布并入账的成果"><strong>${published}</strong> 项已发布并入账</button><span class="sub">待审核 ${resources.filter((resource) => resource.status === 'pending').length} 项 · 本页累计下载 ${resources.reduce((sum, resource) => sum + Number(resource.download_count || 0), 0)} 次</span>`;
-    $('#skill-card-grid').innerHTML = filtered.map((resource) => {
+    $('#skill-filter-count').textContent = `当前筛选 ${filtered.length} 项 / 有权查看 ${resources.length} 项 · 序号按当前列表从 01 排列`;
+    $('#skill-library-summary').innerHTML = `<button type="button" class="skill-summary-filter" data-filter-published title="只查看已发布并入账的成果"><strong>${counts.published}</strong> 项已发布并入账</button><span class="sub">当前筛选：可下载 Skill ${counts.skill} 项 · 工作流 ${counts.workflow} 项 · 数字员工 ${counts.digital} 项${counts.other ? ` · 其他类型 ${counts.other} 项` : ''}<br>待审核 ${counts.pending} 项 · 退回修改 ${counts.rejected} 项 · 已下架 ${counts.archived} 项 · 累计下载 ${counts.downloads} 次<br>仅下载已通过 Skill 时，数量以“可下载 Skill”为准。</span>`;
+    $('#skill-card-grid').innerHTML = filtered.map((resource, index) => {
       const type = extract(resource.description, '成果类型') || '成果';
       const scenario = extract(resource.description, '适用场景') || resource.description || '尚未填写使用场景';
       const steps = extract(resource.description, '使用步骤');
@@ -114,7 +128,7 @@ function skills() {
       const badgeClass = resource.status === 'published' ? 'v3' : resource.status === 'rejected' ? 'high' : resource.status === 'archived' ? 'v0' : 'v1';
       const showcase = showcaseLinks || showcaseNote || showcasePath ? `<div class="skill-showcase"><strong>应用成果展示</strong>${showcaseLinksView(showcaseLinks)}${showcaseNote ? `<span>${esc(showcaseNote)}</span>` : ''}${showcasePath ? `<button class="action-link" data-download-showcase="${resource.id}">下载：${esc(showcaseFileName || '展示附件')}</button>` : ''}</div>` : '';
       const controls = canManageResource(resource) ? `<textarea class="skill-card-note" data-skill-note="${resource.id}" placeholder="审核备注，伙伴被退回后可见">${esc(resource.review_note || '')}</textarea><div class="skill-card-actions"><select data-skill-status="${resource.id}">${statusOptions.map(([value, label]) => `<option value="${value}" ${resource.status === value ? 'selected' : ''}>${label}</option>`).join('')}</select><span style="flex:1"></span><button class="button secondary" data-download-skill="${resource.id}">下载文件</button>${showcasePath ? `<button class="button secondary" data-download-showcase="${resource.id}">下载展示附件</button>` : ''}<button class="button secondary" data-edit-skill="${resource.id}">编辑</button><button class="button primary" data-save-skill="${resource.id}">保存</button><button class="button secondary danger-action" data-delete-skill="${resource.id}">删除成果</button></div>` : resource.status === 'published' ? `<div class="skill-card-readonly"><span>仅查看</span><button class="button secondary" data-download-skill="${resource.id}">下载文件</button>${showcasePath ? `<button class="button secondary" data-download-showcase="${resource.id}">下载展示附件</button>` : ''}</div>` : '<div class="skill-card-readonly">仅查看</div>';
-      return `<article class="card skill-library-card"><div class="skill-card-top"><span class="badge ${badgeClass}">${esc(statusName.get(resource.status) || '待审核')}</span><span class="sub">${esc(type)}</span>${window.DfwsFileVersion.render(resource, versions, true)}</div><div><h3>${esc(resource.title)}</h3><p>${esc(scenario).slice(0, 150)}${scenario.length > 150 ? '...' : ''}</p><span class="visibility-tag ${resource.visibility_scope === 'brand_only' ? 'brand-only' : ''}">${esc(visibilityLabel(resource.visibility_scope, partner.brand))}</span></div>${showcase}${evidenceUrl ? `<a class="action-link skill-evidence-link" href="${esc(evidenceUrl)}" target="_blank" rel="noopener">打开核验证据</a>` : ''}<details class="skill-card-details"><summary>查看完整填写信息</summary><div class="skill-detail-grid">${detail('适用场景', scenario)}${detail('效果类型（伙伴自评）', effectTypes)}${detail('其他效果说明', effectOther)}${detail('个人效果评估', effectRating)}${detail('使用前后的变化', effectChange)}${detail('测算依据', effectEvidence)}${detail('后续优化方向', effectNext)}${detail('使用步骤', steps)}${detail('使用前准备', input)}${detail('使用结果', output)}${detail('使用限制与数据权限', guardrails)}${detail('核验证据', evidence)}</div></details><div class="skill-card-meta"><span><strong>${esc(partner.owner_name || '未关联伙伴')}</strong> · ${esc(partner.brand || '未填写品牌')} · ${esc(partner.department || '未填写部门')}</span><span>${esc(resource.file_name || '未上传文件')} · ${formatSize(resource.size_bytes || 0)}${canReview ? ` · 已下载 ${resource.download_count || 0} 次` : ''}</span></div>${evaluationSummary}${controls}</article>`;
+      return `<article class="card skill-library-card"><div class="skill-card-top"><span class="badge skill-list-number">序号 ${skillListNumber(index)}</span><span class="badge ${badgeClass}">${esc(statusName.get(resource.status) || '待审核')}</span><span class="sub">${esc(type)}</span>${window.DfwsFileVersion.render(resource, versions, true)}</div><div><h3>${esc(resource.title)}</h3><p>${esc(scenario).slice(0, 150)}${scenario.length > 150 ? '...' : ''}</p><span class="visibility-tag ${resource.visibility_scope === 'brand_only' ? 'brand-only' : ''}">${esc(visibilityLabel(resource.visibility_scope, partner.brand))}</span></div>${showcase}${evidenceUrl ? `<a class="action-link skill-evidence-link" href="${esc(evidenceUrl)}" target="_blank" rel="noopener">打开核验证据</a>` : ''}<details class="skill-card-details"><summary>查看完整填写信息</summary><div class="skill-detail-grid">${detail('适用场景', scenario)}${detail('效果类型（伙伴自评）', effectTypes)}${detail('其他效果说明', effectOther)}${detail('个人效果评估', effectRating)}${detail('使用前后的变化', effectChange)}${detail('测算依据', effectEvidence)}${detail('后续优化方向', effectNext)}${detail('使用步骤', steps)}${detail('使用前准备', input)}${detail('使用结果', output)}${detail('使用限制与数据权限', guardrails)}${detail('核验证据', evidence)}</div></details><div class="skill-card-meta"><span><strong>${esc(partner.owner_name || '未关联伙伴')}</strong> · ${esc(partner.brand || '未填写品牌')} · ${esc(partner.department || '未填写部门')}</span><span>${esc(resource.file_name || '未上传文件')} · ${formatSize(resource.size_bytes || 0)}${canReview ? ` · 已下载 ${resource.download_count || 0} 次` : ''}</span></div>${evaluationSummary}${controls}</article>`;
     }).join('') || '<div class="empty">没有符合筛选条件的成果</div>';
     $$('.skill-evidence-link').forEach((link) => { link.textContent = '打开操作步骤'; });
     $$('.skill-card-details summary').forEach((summary) => { summary.textContent = '查看完整填写信息与操作步骤'; });
