@@ -44,7 +44,7 @@
       </aside>
       <main class="main">
         <header class="topbar"><div><p class="eyebrow">四品牌 AI 资产核实</p><h1 id="page-title">总览看板</h1></div><div class="topbar-actions"><span class="save-state" id="cloud-state" hidden>正在连接云端</span><span class="save-state" id="save-state" hidden>本地数据已保存</span><span class="save-state" id="account-state"></span><button class="button secondary" id="import-cloud" hidden>首次导入云端</button><a class="button secondary is-hidden" id="switch-to-partner" href="self-review.html?view=submit" hidden>切换伙伴端</a><button class="button secondary" id="sign-out">退出</button><button class="button secondary" id="reset-demo" hidden>恢复演示数据</button></div></header>
-        <section id="dashboard" class="view active"></section>
+        <section id="dashboard" class="view active" aria-busy="true"><article class="card" role="status"><h2>正在加载管理端</h2><p>正在连接服务，请稍候。若长时间没有变化，请重新加载。</p><a class="button secondary" href="index.html?retry=1">重新加载</a></article></section>
         <section id="partners" class="view"></section>
         <section id="assets" class="view"></section>
         <section id="verify" class="view"></section>
@@ -67,7 +67,7 @@
     <script src="supabase-config.js"></script>
     <script src="file-version.js?v=20261222"></script>
     <script src="cloud.js?v=20261222-view"></script>
-    <script src="app.js"></script>
+    <script src="app.js?v=20261222-loading"></script>
     <script src="brand-review-progress.js"></script>
     <script src="asset-type-guide.js"></script>
     <script src="admin-skill-visibility.js"></script>

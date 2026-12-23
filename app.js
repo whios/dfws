@@ -17,14 +17,16 @@ const seedReviews={
  '章立合':{self:'已将客户信息搜集和方案框架沉淀为可复用步骤，准确性仍需人工核验。',manager:'应优先验证销售同伴是否能独立使用该 Skill。',officer:'补齐知识库来源和共享路径后可按 V2 验收。',selfLevel:'基本达标',managerLevel:'需优化',officerLevel:'V2 可复用'}
 };
 // 数据只保存在当前浏览器。共享盘证据仅保存链接或 SMB 路径，不上传任何文件。
-const key='dfws-v1';let state=JSON.parse(localStorage.getItem(key)||'null')||{assets:seedAssets,risks:seedRisks,partners:seedPartners};
+const key='dfws-v1';
+function readCachedState(){try{const cached=JSON.parse(localStorage.getItem(key)||'null');return cached&&typeof cached==='object'&&!Array.isArray(cached)?cached:null}catch(error){console.warn('Local state could not be restored',error);return null}}
+let state=readCachedState()||{assets:seedAssets,risks:seedRisks,partners:seedPartners};
 // 旧版本把 a1-a8、r1-r4 写入浏览器缓存。只清除这些已废弃的演示 ID，保留以后录入的真实数据。
 const retiredDemoAssetIds=new Set(['a1','a2','a3','a4','a5','a6','a7','a8']);
 const retiredDemoRiskIds=new Set(['r1','r2','r3','r4']);
 let removedDemoData=false;
 if(Array.isArray(state.assets)){const next=state.assets.filter(a=>!retiredDemoAssetIds.has(a.id));removedDemoData||=next.length!==state.assets.length;state.assets=next}else state.assets=[];
 if(Array.isArray(state.risks)){const next=state.risks.filter(r=>!retiredDemoRiskIds.has(r.id));removedDemoData||=next.length!==state.risks.length;state.risks=next}else state.risks=[];
-if(removedDemoData)localStorage.setItem(key,JSON.stringify(state));
+if(removedDemoData){try{localStorage.setItem(key,JSON.stringify(state))}catch(error){console.warn('Local state could not be saved',error)}}
 let editing=null,selectedId=state.assets[0]?.id, dashboardBrand='全部品牌',assetScope='all',riskScope='all',reviewSearch='',partnerPage=1,partnerMode='all',partnerBrand='全部';
 // 总览卡片下钻时先同步品牌条件，避免进入伙伴页后回到全部数据。
 document.addEventListener('click',event=>{const type=event.target.closest('[data-drill]')?.dataset.drill;if(type==='partners'||type==='l3')partnerBrand=dashboardBrand==='全部品牌'?'全部':dashboardBrand},true);
@@ -52,4 +54,29 @@ function openAsset(a){editing=a?.id||null;let form=$('#asset-form');form.reset()
 
 // Override the legacy drill-down so live dashboard counts always open matching review results.
 openDrill = function(type){if(type==='high'){riskScope='high';show('risks');return}if(type==='declared'||type==='verified'){window.DfwsSkillFilters={brand:dashboardBrand==='全部品牌'?'':dashboardBrand,status:type==='verified'?'published':''};document.querySelector('[data-view="skills"]')?.click();return}if(type==='l3'){partnerMode='l3';partnerPage=1;show('partners');return}assetScope=type;show('assets')};
-function openDrill(type){if(type==='high'){riskScope='high';show('risks');return}if(type==='declared'){document.querySelector('[data-view="skills"]')?.click();return}if(type==='l3'){partnerMode='l3';partnerPage=1;show('partners');return}assetScope=type;show('assets')}function show(view){$$('.view').forEach(x=>x.classList.toggle('active',x.id===view));$$('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===view));$('#page-title').textContent={dashboard:'总览看板',partners:partnerMode==='l3'?'已提交伙伴':'伙伴记录',assets:assetScope==='declared'?'已提交成果':assetScope==='verified'?'当前已核验':'资产台账',verify:'核验工作台',reviews:'成长点评',permissions:'人员权限',risks:riskScope==='high'?'待整改':'风险整改',report:'汇报导出'}[view];({dashboard,partners,assets,verify,reviews,permissions,risks,report})[view]()}$('#nav').onclick=e=>{if(e.target.dataset.view){assetScope='all';riskScope='all';show(e.target.dataset.view)}};document.body.onclick=e=>{if(e.target.dataset.go)show(e.target.dataset.go)};$('#reset-demo').onclick=()=>{if(confirm('将清空当前本地修改并恢复演示数据，是否继续？')){state={assets:structuredClone(seedAssets),risks:structuredClone(seedRisks),reviews:structuredClone(seedReviews)};save();show('dashboard');toast('已恢复演示数据')}};async function initApp(){initForms();try{const remote=await window.DfwsCloud?.init();if(remote){state={assets:remote.assets,risks:remote.risks,partners:remote.partners,reviews:remote.reviews,submissions:remote.submissions||[]};selectedId=state.assets[0]?.id;selectedReviewOwner=state.partners[0]?.owner||selectedReviewOwner;localStorage.setItem(key,JSON.stringify(state));$('#cloud-state').textContent=window.DfwsCloud.localPreview?'本地审核版 · 仅查看云端数据':'云端数据已加载'}$('#import-cloud').hidden=!window.DfwsCloud?.canBootstrap()}catch(error){console.error(error);$('#cloud-state').textContent='云端连接失败'}show('dashboard')}$('#import-cloud').onclick=async()=>{if(!window.DfwsCloud?.canBootstrap()){toast('当前本地审核版不允许导入或写入云端');return}if(!confirm('将当前浏览器中的伙伴名单、资产、成长点评与风险记录写入 Supabase 云端，是否继续？'))return;try{await window.DfwsCloud.writeState(state);$('#import-cloud').hidden=true;toast('首次数据迁移完成，后续以云端数据为准')}catch(error){console.error(error);toast(error.message||'云端导入失败')}};initApp();const skillsNav=document.querySelector('[data-view="skills"]');skillsNav?.addEventListener('click',event=>{event.stopPropagation();assetScope='all';riskScope='all';$$('.view').forEach(item=>item.classList.toggle('active',item.id==='skills'));$$('.nav-item').forEach(item=>item.classList.toggle('active',item.dataset.view==='skills'));$('#page-title').textContent='成果审核与发布';skills()});
+function openDrill(type){if(type==='high'){riskScope='high';show('risks');return}if(type==='declared'){document.querySelector('[data-view="skills"]')?.click();return}if(type==='l3'){partnerMode='l3';partnerPage=1;show('partners');return}assetScope=type;show('assets')}function show(view){$$('.view').forEach(x=>x.classList.toggle('active',x.id===view));$$('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===view));$('#page-title').textContent={dashboard:'总览看板',partners:partnerMode==='l3'?'已提交伙伴':'伙伴记录',assets:assetScope==='declared'?'已提交成果':assetScope==='verified'?'当前已核验':'资产台账',verify:'核验工作台',reviews:'成长点评',permissions:'人员权限',risks:riskScope==='high'?'待整改':'风险整改',report:'汇报导出'}[view];({dashboard,partners,assets,verify,reviews,permissions,risks,report})[view]()}$('#nav').onclick=e=>{if(e.target.dataset.view){assetScope='all';riskScope='all';show(e.target.dataset.view)}};document.body.onclick=e=>{if(e.target.dataset.go)show(e.target.dataset.go)};$('#reset-demo').onclick=()=>{if(confirm('将清空当前本地修改并恢复演示数据，是否继续？')){state={assets:structuredClone(seedAssets),risks:structuredClone(seedRisks),reviews:structuredClone(seedReviews)};save();show('dashboard');toast('已恢复演示数据')}};async function initApp(){
+  const loading=message=>{const panel=$('#dashboard');panel.setAttribute('aria-busy','true');panel.innerHTML=`<article class="card" role="status"><h2>正在加载管理端</h2><p>${esc(message)}</p><a class="button secondary" href="index.html?retry=1">重新加载</a></article>`};
+  const failed=()=>{const panel=$('#dashboard');panel.setAttribute('aria-busy','false');panel.innerHTML='<article class="card" role="alert"><h2>管理端数据暂未加载成功</h2><p>请检查网络连接后重新加载。账号角色和伙伴绑定不会因切换页面而改变。</p><a class="button primary" href="index.html?retry=1">重新加载</a></article>'};
+  loading('正在验证登录并读取最新数据，请稍候。');
+  const slowTimer=setTimeout(()=>loading('连接时间较长，系统仍在尝试读取数据。你可以继续等待，或点击重新加载。'),10000);
+  try{
+    initForms();
+    const remote=await window.DfwsCloud?.init();
+    if(!window.DfwsCloud?.profile||window.DfwsCloud.role==='partner'){
+      loading(window.DfwsCloud?.role==='partner'?'正在进入伙伴端。':'请先登录后查看管理端。');
+      return;
+    }
+    if(!remote)throw new Error('Management data unavailable');
+    state={assets:remote.assets,risks:remote.risks,partners:remote.partners,reviews:remote.reviews,submissions:remote.submissions||[]};
+    selectedId=state.assets[0]?.id;
+    selectedReviewOwner=state.partners[0]?.owner||selectedReviewOwner;
+    // 浏览器缓存不可用不能阻止已经读取的云端数据展示。
+    try{localStorage.setItem(key,JSON.stringify(state))}catch(error){console.warn('Local state could not be saved',error)}
+    $('#cloud-state').textContent=window.DfwsCloud.localPreview?'本地审核版 · 仅查看云端数据':'云端数据已加载';
+    $('#import-cloud').hidden=!window.DfwsCloud.canBootstrap();
+    show('dashboard');
+    $('#dashboard').setAttribute('aria-busy','false');
+  }catch(error){console.error(error);$('#cloud-state').textContent='云端连接失败';failed()}
+  finally{clearTimeout(slowTimer)}
+}
+$('#import-cloud').onclick=async()=>{if(!window.DfwsCloud?.canBootstrap()){toast('当前本地审核版不允许导入或写入云端');return}if(!confirm('将当前浏览器中的伙伴名单、资产、成长点评与风险记录写入 Supabase 云端，是否继续？'))return;try{await window.DfwsCloud.writeState(state);$('#import-cloud').hidden=true;toast('首次数据迁移完成，后续以云端数据为准')}catch(error){console.error(error);toast(error.message||'云端导入失败')}};initApp();const skillsNav=document.querySelector('[data-view="skills"]');skillsNav?.addEventListener('click',event=>{event.stopPropagation();assetScope='all';riskScope='all';$$('.view').forEach(item=>item.classList.toggle('active',item.id==='skills'));$$('.nav-item').forEach(item=>item.classList.toggle('active',item.dataset.view==='skills'));$('#page-title').textContent='成果审核与发布';skills()});

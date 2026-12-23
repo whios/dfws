@@ -223,7 +223,7 @@
         const pending = versions.some(v => v.status === 'pending');
         card.querySelector('.submission-side').insertAdjacentHTML('beforeend', `<button type="button" class="button secondary" data-resubmit="${resource.id}" ${pending ? 'disabled' : ''}>${pending ? '新版本待审核' : '提交新版本'}</button>`);
       }
-      if (window.DfwsCloud.managementAccess() && ['published', 'rejected'].includes(resource.status)) card.querySelector('.submission-side').insertAdjacentHTML('beforeend', '<a class="back-link" href="index.html">返回管理端编辑</a>');
+      if (window.DfwsCloud.managementAccess() && ['published', 'rejected'].includes(resource.status)) card.querySelector('.submission-side').insertAdjacentHTML('beforeend', '<a class="back-link" href="index.html?from=partner">返回管理端编辑</a>');
       if (versions.length) card.querySelector('div').insertAdjacentHTML('beforeend', `<details><summary>版本记录（${versions.length}）</summary>${versions.map(v => `<p>v${Number(v.version_number)} · ${reviewStatusLabel(v.status)} · ${new Date(v.submitted_at).toLocaleDateString('zh-CN')}<br>${esc(v.change_note)}${v.review_note ? `<br>审核意见：${esc(v.review_note)}` : ''}</p>`).join('')}</details>`);
     }
   }
@@ -635,7 +635,7 @@
         hint.hidden = !message;
         hint.classList.toggle('is-hidden', !message);
         if (!canSubmit) $('#self-review-form').querySelectorAll('input,textarea,select,button').forEach(control => { control.disabled = true; });
-        if (new URLSearchParams(window.location.search).get('view') === 'submit' && canSubmit) showPartnerView('submit');
+        if (new URLSearchParams(window.location.search).get('view') === 'submit') showPartnerView('submit');
       }
       if (window.DfwsCloud.profile) {
         setStatus('云端已连接');
