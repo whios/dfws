@@ -203,7 +203,7 @@
   }
   function renderSubmissions(data, campaigns = evaluationCampaigns) {
     const profile = window.DfwsCloud.profile;
-    const ownResources = data.resources.filter((resource) => window.DfwsSkillOwnership.owns(resource));
+    const ownResources = data.resources.filter((resource) => window.DfwsCloud.ownsSubmission(resource));
     const returned = ownResources.filter((resource) => resource.status === 'rejected');
     $('#submission-count').textContent = `${ownResources.length} 项提交`;
     $('#submission-returned-count').textContent = returned.length;
@@ -214,15 +214,16 @@
       const publishedNote = resource.status === 'published' ? `<p>审核已通过，当前已被下载 ${resource.download_count} 次。</p>` : '';
       const evaluation = evaluationsByResource.get(resource.id);
       const evaluationSummary = evaluation ? `<div class="submission-evaluation"><strong>伙伴应用效果评价</strong><span>已评价 ${evaluation.response_count} / ${evaluation.target_count} 人 · 提效 ${evaluation.efficiency_count} 人 · 提质 ${evaluation.quality_count} 人 · 暂无明显效果 ${evaluation.no_effect_count} 人</span></div>` : '';
-      return `<article class="submission-card"><div><h3>${esc(resource.title)}</h3>${window.DfwsFileVersion.render(resource, versionState.versions, true)}<p>${esc(resource.file_name)} · 提交于 ${new Date(resource.created_at).toLocaleString('zh-CN', { hour12: false })}</p>${returnedNote}${publishedNote}${evaluationSummary}</div><div class="submission-side"><span class="submission-status ${esc(resource.status)}">${reviewStatusLabel(resource.status)}</span>${resource.status === 'rejected' ? `<button class="button secondary" data-resubmit="${resource.id}">重新提交</button>` : ''}</div></article>`;
+      return `<article class="submission-card"><div><h3>${esc(resource.title)}</h3>${window.DfwsFileVersion.render(resource, versionState.versions, true)}<p>${esc(resource.file_name)} · 提交于 ${new Date(resource.created_at).toLocaleString('zh-CN', { hour12: false })}</p>${returnedNote}${publishedNote}${evaluationSummary}</div><div class="submission-side"><span class="submission-status ${esc(resource.status)}">${reviewStatusLabel(resource.status)}</span>${resource.status === 'rejected' && window.DfwsSkillOwnership.owns(resource) ? `<button class="button secondary" data-resubmit="${resource.id}">重新提交</button>` : ''}</div></article>`;
     }).join('') : '<p class="empty">暂无归属你的成果。本人提交或管理员代提交后，审核进度会显示在这里。</p>';
     for (const [index, card] of [...$('#submission-list').querySelectorAll('.submission-card')].entries()) {
       const resource = ownResources[index];
       const versions = versionState.versions.filter(v => v.resource_id === resource.id);
-      if (resource.status === 'published' && versionState.available) {
+      if (resource.status === 'published' && versionState.available && window.DfwsSkillOwnership.owns(resource)) {
         const pending = versions.some(v => v.status === 'pending');
         card.querySelector('.submission-side').insertAdjacentHTML('beforeend', `<button type="button" class="button secondary" data-resubmit="${resource.id}" ${pending ? 'disabled' : ''}>${pending ? '新版本待审核' : '提交新版本'}</button>`);
       }
+      if (window.DfwsCloud.managementAccess() && ['published', 'rejected'].includes(resource.status)) card.querySelector('.submission-side').insertAdjacentHTML('beforeend', '<a class="back-link" href="index.html">返回管理端编辑</a>');
       if (versions.length) card.querySelector('div').insertAdjacentHTML('beforeend', `<details><summary>版本记录（${versions.length}）</summary>${versions.map(v => `<p>v${Number(v.version_number)} · ${reviewStatusLabel(v.status)} · ${new Date(v.submitted_at).toLocaleDateString('zh-CN')}<br>${esc(v.change_note)}${v.review_note ? `<br>审核意见：${esc(v.review_note)}` : ''}</p>`).join('')}</details>`);
     }
   }
@@ -250,7 +251,7 @@
     };
   }
   function openEvaluation(campaign) {
-    if (!campaign) return;
+    if (!campaign || window.DfwsCloud.profile?.role !== 'partner') return;
     ensureEvaluationDialog();
     const dialog = $('#skill-evaluation-dialog');
     dialog.dataset.campaignId = campaign.id;
@@ -275,7 +276,7 @@
   }
   function openNewEvaluationPrompt(campaigns) {
     const pending = campaigns.filter((item) => !item.response && new Date(item.closes_at).getTime() >= Date.now());
-    if (!pending.length || !window.DfwsCloud.profile) return;
+    if (!pending.length || window.DfwsCloud.profile?.role !== 'partner') return;
     // Evaluation is mandatory once assigned. A partner returning to the page
     // must see the unfinished task again, but an already-open dialog is not
     // reopened by the notification polling timer.
@@ -286,7 +287,7 @@
     try {
       const [notifications, campaigns] = await Promise.all([window.DfwsCloud.listNotifications(), window.DfwsCloud.listSkillEvaluationCampaigns(resourceData.resources).catch(() => [])]);
       evaluationCampaigns = campaigns;
-      renderNotifications(notifications, campaigns);
+      renderNotifications(notifications, window.DfwsCloud.profile?.role === 'partner' ? campaigns : []);
       renderSubmissions(resourceData, campaigns);
       openNewEvaluationPrompt(campaigns);
     }
@@ -611,18 +612,30 @@
       syncVersionForm();
     }
   });
+  $('#switch-to-admin')?.addEventListener('click', event => {
+    if (resourceSubmitInFlight) { event.preventDefault(); $('#form-message').textContent = '成果正在提交，请等待完成后再切换。'; return; }
+    clearTimeout(submissionDraftTimer);
+    if (window.DfwsCloud.canSubmitOwnSkill()) saveSubmissionDraft();
+  });
   async function init() {
     try {
       const remote = await window.DfwsCloud.init();
-      if (remote?.partners?.length) {
-        partners = remote.partners;
-        const profile = window.DfwsCloud.profile;
-        if (profile?.role === 'partner') {
-          // 伙伴端始终按账号绑定的唯一伙伴记录提交，不提供切换入口。
-          activePartner = partners.find((partner) => partner.id === profile.partner_id) || null;
-          if (!activePartner) throw new Error('当前账号尚未绑定伙伴记录，请联系 AI 应用官处理。');
-          restoreSubmissionDraft();
-        }
+      const profile = window.DfwsCloud.profile;
+      if (remote) partners = remote.partners || [];
+      if (profile) {
+        // 管理账号切换视角后也只使用本人绑定，不提供选择其他伙伴的入口。
+        activePartner = partners.find(partner => partner.id === profile.partner_id) || null;
+        const canSubmit = window.DfwsCloud.canSubmitOwnSkill() && Boolean(activePartner);
+        if (canSubmit) restoreSubmissionDraft();
+        const hint = $('#partner-view-hint');
+        const message = profile.role === 'leader' ? '当前账号为领导只读，可查看和下载成果，不能提交。'
+          : !activePartner ? '当前账号尚未绑定本人伙伴档案，可以浏览成果；请先在人员权限中完成绑定后再提交。'
+          : window.DfwsCloud.managementAccess() ? `伙伴端视角 · ${activePartner.owner} · ${activePartner.brand} · ${activePartner.department}。提交归属本人，账号角色保持不变。` : '';
+        hint.textContent = message;
+        hint.hidden = !message;
+        hint.classList.toggle('is-hidden', !message);
+        if (!canSubmit) $('#self-review-form').querySelectorAll('input,textarea,select,button').forEach(control => { control.disabled = true; });
+        if (new URLSearchParams(window.location.search).get('view') === 'submit' && canSubmit) showPartnerView('submit');
       }
       if (window.DfwsCloud.profile) {
         setStatus('云端已连接');

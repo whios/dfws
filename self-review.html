@@ -34,6 +34,7 @@
     </section>
     <main class="self-review-shell">
       <header class="self-review-header">
+        <a class="back-link is-hidden" id="switch-to-admin" href="index.html" hidden>返回管理端</a>
         <button class="back-link" type="button" id="sign-out" data-sign-out-redirect="index.html">退出</button>
         <div class="brand"><span class="brand-mark">A</span><span>AI 成果管理</span></div>
         <span class="self-review-status" id="save-status">正在连接云端</span>
@@ -43,6 +44,7 @@
         <h1>AI 应用成果中心</h1>
         <p>沉淀可复用的 Skill、工作流和数字员工，帮助同伴更高效地完成业务任务。</p>
       </section>
+      <p id="partner-view-hint" class="self-review-tip is-hidden" hidden></p>
       <nav class="partner-tabs" aria-label="伙伴端功能">
         <button class="partner-tab active" type="button" data-partner-view="library">成果库</button>
         <button class="partner-tab" type="button" data-partner-view="submit">提交成果</button>
@@ -179,7 +181,7 @@
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <script src="supabase-config.js"></script>
     <script src="file-version.js?v=20261222"></script>
-    <script src="cloud.js?v=20261216"></script>
-    <script src="self-review.js?v=20261222"></script>
+    <script src="cloud.js?v=20261222-view"></script>
+    <script src="self-review.js?v=20261222-view"></script>
   </body>
 </html>

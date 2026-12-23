@@ -48,6 +48,7 @@ jobs:
           node --check self-review.js
           node tests/file-version.client.mjs
           node tests/skill-list-summary.mjs
+          node tests/view-switch.client.mjs
 
       - name: Package application files
         uses: actions/upload-artifact@v4
