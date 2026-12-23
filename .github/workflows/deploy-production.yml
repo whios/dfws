@@ -49,6 +49,8 @@ jobs:
           node tests/file-version.client.mjs
           node tests/skill-list-summary.mjs
           node tests/view-switch.client.mjs
+          node --check app.js
+          node tests/admin-startup.mjs
 
       - name: Package application files
         uses: actions/upload-artifact@v4
