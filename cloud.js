@@ -36,6 +36,17 @@
   const staff = () => !readOnly && ['manager', 'brand_admin', 'ai_officer'].includes(profile?.role);
   const personnelAdmin = () => !readOnly && ['manager', 'ai_officer'].includes(profile?.role);
   const brandAdmin = () => profile?.role === 'brand_admin';
+  // 视角仅决定页面入口，不改变会话角色、数据库权限或伙伴绑定。
+  const managementAccess = () => profile?.account_status !== 'disabled' && ['manager', 'brand_admin', 'ai_officer', 'leader'].includes(profile?.role);
+  const canSubmitOwnSkill = () => profile?.account_status !== 'disabled' && Boolean(profile?.partner_id) && ['partner', 'manager', 'brand_admin', 'ai_officer'].includes(profile?.role);
+  const ownsSubmission = resource => Boolean(profile?.partner_id && profile.account_status !== 'disabled' && resource?.partner_id === profile.partner_id);
+  function updateViewSwitch() {
+    for (const id of ['switch-to-partner', 'switch-to-admin']) {
+      const link = document.querySelector('#' + id);
+      if (link) { link.hidden = !managementAccess(); link.classList.toggle('is-hidden', !managementAccess()); }
+    }
+  }
+
   // partner_id identifies the maintainer; uploaded_by preserves who submitted it.
   const ownsSkill = (resource) => Boolean(profile?.role === 'partner' && profile.account_status !== 'disabled' && profile.partner_id && resource?.partner_id === profile.partner_id);
   const managementBrand = () => profile?.management_brand || null;
@@ -71,6 +82,7 @@
     if (skillsNav) skillsNav.textContent = data.role === 'leader' ? '成果进度总览' : '成果审核与发布';
     const accountState = document.querySelector('#account-state');
     if (accountState) accountState.textContent = `${data.display_name || data.email} · ${roleLabel(data.role)}`;
+    updateViewSwitch();
     status('已连接云端');
     return true;
   }
@@ -181,7 +193,7 @@
       if (!(await getProfile(data.user))) return;
       const partnerPage = document.body.classList.contains('self-review-page');
       if (profile?.role === 'partner' && !partnerPage) { window.location.replace('self-review.html'); return; }
-      if (profile?.role !== 'partner' && partnerPage) { window.location.replace('index.html'); return; }
+      if (profile?.role !== 'partner' && !managementAccess() && partnerPage) { window.location.replace('index.html'); return; }
       window.location.reload();
     });
     document.querySelector('#sign-out')?.addEventListener('click', async (event) => {
@@ -223,7 +235,7 @@
       window.location.replace('self-review.html');
       return null;
     }
-    if (document.body.classList.contains('self-review-page') && profile?.role !== 'partner') {
+    if (document.body.classList.contains('self-review-page') && profile?.role !== 'partner' && !managementAccess()) {
       window.location.replace('index.html');
       return null;
     }
@@ -462,6 +474,8 @@
   async function uploadSkill(partner, values, file) {
     requireWritable();
     if (!profile) throw new Error('请先登录后提交成果。');
+    if (profile.account_status === 'disabled' || !['partner', 'manager', 'brand_admin', 'ai_officer'].includes(profile.role)) throw new Error('当前账号没有提交成果的权限。');
+    if ((document.body.classList.contains('self-review-page') || profile.role === 'partner') && (!canSubmitOwnSkill() || partner?.id !== profile.partner_id)) throw new Error('伙伴端只能提交至账号绑定的本人档案，请先检查伙伴绑定。');
     if (!file) throw new Error('请选择要提交的 Skill 文件。');
     if (file.size > 200 * 1024 * 1024) throw new Error('单个文件最大支持 200MB。');
     const showcaseFile = values.showcaseFile;
@@ -770,5 +784,5 @@
   window.DfwsVersions = { list: listSkillVersions, review: reviewSkillVersion, preview: previewSkillVersion };
   // 仅云端完全为空时允许执行一次初始迁移；后续会话一律以云端数据初始化。
   const canBootstrap = () => !localPreview && !readOnly && Boolean(profile) && staff() && !remoteHasData;
-  window.DfwsCloud = { init, refreshState, writeState, queueSync, staff, personnelAdmin, brandAdmin, managementBrand, canBootstrap, listProfiles, listSkillPartners, listOperationAuditLogs, updateProfile, editPerson, setAccountStatus, deleteAsset, inviteMember, batchInviteMembers, organizationDirectory, saveOrganizationDirectory, inviteOrganizationMembers, sendPasswordSetupEmail, saveReview, submitSelfReview, listReviewSubmissions, listNotifications, markNotificationRead, listSkillResources, listSkillDownloads, uploadSkill, resubmitSkill, downloadSkill, downloadShowcaseFile, recordSkillAccess, listSkillRatingSummaries, rateSkill, listSkillEvaluationCampaigns, createSkillEvaluationCampaign, submitSkillEvaluation, reviewSkill, deleteSkillResource, editSkill, get role() { return profile?.role; }, get profile() { return profile; }, readOnly, localPreview };
+  window.DfwsCloud = { managementAccess, canSubmitOwnSkill, ownsSubmission, init, refreshState, writeState, queueSync, staff, personnelAdmin, brandAdmin, managementBrand, canBootstrap, listProfiles, listSkillPartners, listOperationAuditLogs, updateProfile, editPerson, setAccountStatus, deleteAsset, inviteMember, batchInviteMembers, organizationDirectory, saveOrganizationDirectory, inviteOrganizationMembers, sendPasswordSetupEmail, saveReview, submitSelfReview, listReviewSubmissions, listNotifications, markNotificationRead, listSkillResources, listSkillDownloads, uploadSkill, resubmitSkill, downloadSkill, downloadShowcaseFile, recordSkillAccess, listSkillRatingSummaries, rateSkill, listSkillEvaluationCampaigns, createSkillEvaluationCampaign, submitSkillEvaluation, reviewSkill, deleteSkillResource, editSkill, get role() { return profile?.role; }, get profile() { return profile; }, readOnly, localPreview };
 })();
