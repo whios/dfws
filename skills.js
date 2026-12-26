@@ -393,14 +393,6 @@ function skills() {
   document.querySelectorAll('[data-close-admin-skill]').forEach((button) => { button.onclick = () => $('#admin-skill-dialog').close(); });
   $('#admin-skill-evidence').onblur = (event) => { event.target.value = normalizeEvidence(event.target.value); };
   $('#admin-skill-effect-other-toggle').onchange = syncAdminOtherEffectField;
-  $('#admin-skill-file').onchange = (event) => {
-    const file = event.target.files[0];
-    $('#admin-skill-file-status').textContent = file ? `本次将上传：${file.name} · ${formatSize(file.size)}` : '请选择 Skill 文件包。';
-  };
-  $('#admin-skill-showcase-file').onchange = (event) => {
-    const file = event.target.files[0];
-    $('#admin-skill-showcase-file-status').textContent = file ? `${file.name} · ${formatSize(file.size)}` : '未选择展示附件。';
-  };
   $('#admin-skill-form').onsubmit = async (event) => {
     event.preventDefault();
     const partner = partners.find((item) => item.id === $('#admin-skill-partner').value);
@@ -430,6 +422,11 @@ function skills() {
     $('#admin-skill-evidence').value = evidence;
     try {
       submit.disabled = true;
+      submit.setAttribute('aria-busy', 'true');
+      const progress = document.createElement('progress');
+      progress.className = 'upload-progress';
+      progress.setAttribute('aria-label','正在提交');
+      submit.before(progress);
       submit.textContent = '正在上传...';
       await window.DfwsCloud.uploadSkill(partner, { title: $('#admin-skill-title').value.trim(), description: buildAdminDescription(evidence), showcaseFile, visibilityScope: $('#admin-skill-visibility').value }, file);
       $('#admin-skill-dialog').close();
@@ -438,6 +435,8 @@ function skills() {
     } catch (error) {
       $('#admin-skill-message').textContent = error.message || '成果上传失败，请稍后重试。';
     } finally {
+      submit.form.querySelector('.upload-progress')?.remove();
+      submit.removeAttribute('aria-busy');
       submit.disabled = false;
       submit.textContent = '提交成果审核';
     }

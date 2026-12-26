@@ -5,6 +5,21 @@
     window.location.replace('https://dfws.wendywang.club');
     return;
   }
+  // Some embedded browsers expose getRandomValues but not randomUUID.
+  function createUuid() {
+    const api = globalThis.crypto;
+    if (typeof api?.randomUUID === 'function') return api.randomUUID();
+    if (typeof api?.getRandomValues !== 'function') {
+      throw new Error('当前浏览器无法生成安全的文件编号，请使用新版 Edge 或 Chrome 通过 HTTPS 打开平台。');
+    }
+    const bytes = new Uint8Array(16);
+    api.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  }
+
   const config = window.DFWS_SUPABASE;
   const authRedirect = `${window.location.search}${window.location.hash}`;
   const isRecoveryRedirect = /(?:[?#&])type=recovery(?:[&#]|$)/.test(authRedirect);
@@ -448,10 +463,17 @@
     if (error) throw error;
     return data || [];
   }
+  async function markAllNotificationsRead() {
+    requireWritable();
+    if (!profile) throw new Error('请先登录后处理通知。');
+    const { error } = await client.from('notifications').update({ is_read: true })
+      .eq('recipient_id', profile.id).eq('is_read', false).neq('kind', 'skill_evaluation');
+    if (error) throw error;
+  }
   async function markNotificationRead(id) {
     requireWritable();
     if (!profile) throw new Error('请先登录后处理通知。');
-    const { error } = await client.from('notifications').update({ is_read: true }).eq('id', id);
+    const { error } = await client.from('notifications').update({ is_read: true }).eq('id', id).eq('recipient_id', profile.id).neq('kind', 'skill_evaluation');
     if (error) throw error;
   }
   async function listSkillResources(includeDownloads = false) {
@@ -482,14 +504,14 @@
     if (showcaseFile?.size > 200 * 1024 * 1024) throw new Error('成果展示附件最大支持 200MB。');
     if (!partner?.id) throw new Error('请选择对应的伙伴记录。');
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'skill-file';
-    const path = `${profile.id}/${crypto.randomUUID()}-${safeName}`;
+    const path = `${profile.id}/${createUuid()}-${safeName}`;
     const bucket = client.storage.from('skill-files');
     const { error: uploadError } = await bucket.upload(path, file, { cacheControl: '3600', upsert: false, contentType: file.type || 'application/octet-stream' });
     if (uploadError) throw uploadError;
     let showcasePath = '';
     if (showcaseFile) {
       const showcaseName = showcaseFile.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'showcase-file';
-      showcasePath = `${profile.id}/showcase-${crypto.randomUUID()}-${showcaseName}`;
+      showcasePath = `${profile.id}/showcase-${createUuid()}-${showcaseName}`;
       const { error: showcaseError } = await bucket.upload(showcasePath, showcaseFile, { cacheControl: '3600', upsert: false, contentType: showcaseFile.type || 'application/octet-stream' });
       if (showcaseError) {
         await bucket.remove([path]);
@@ -554,7 +576,7 @@
     try {
       if (file) {
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'skill-file';
-        filePath = `${profile.id}/${crypto.randomUUID()}-${safeName}`;
+        filePath = `${profile.id}/${createUuid()}-${safeName}`;
         const { error } = await bucket.upload(filePath, file, { cacheControl: '3600', upsert: false, contentType: file.type || 'application/octet-stream' });
         if (error) throw error;
         uploadedPaths.push(filePath);
@@ -567,7 +589,7 @@
       let showcaseName = descriptionValue(resource.description, '成果展示附件名称');
       if (values.showcaseFile) {
         const safeName = values.showcaseFile.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'showcase-file';
-        showcasePath = `${profile.id}/showcase-${crypto.randomUUID()}-${safeName}`;
+        showcasePath = `${profile.id}/showcase-${createUuid()}-${safeName}`;
         const { error } = await bucket.upload(showcasePath, values.showcaseFile, { cacheControl: '3600', upsert: false, contentType: values.showcaseFile.type || 'application/octet-stream' });
         if (error) throw error;
         uploadedPaths.push(showcasePath);
@@ -681,7 +703,7 @@
         writeLocalList(localEvaluationCampaignKey, campaigns);
         return { action: 'reminded', targetCount: pendingCount };
       }
-      campaigns.unshift({ id: crypto.randomUUID(), resource_id: resource.id, resource_title: resource.title, created_by: profile.id, closes_at: `${closesAt}T23:59:59+08:00`, created_at: new Date().toISOString(), target_profile_ids: targets, reminder_version: 0 });
+      campaigns.unshift({ id: createUuid(), resource_id: resource.id, resource_title: resource.title, created_by: profile.id, closes_at: `${closesAt}T23:59:59+08:00`, created_at: new Date().toISOString(), target_profile_ids: targets, reminder_version: 0 });
       writeLocalList(localEvaluationCampaignKey, campaigns);
       return { action: 'created', targetCount: targets.length };
     }
@@ -784,5 +806,5 @@
   window.DfwsVersions = { list: listSkillVersions, review: reviewSkillVersion, preview: previewSkillVersion };
   // 仅云端完全为空时允许执行一次初始迁移；后续会话一律以云端数据初始化。
   const canBootstrap = () => !localPreview && !readOnly && Boolean(profile) && staff() && !remoteHasData;
-  window.DfwsCloud = { managementAccess, canSubmitOwnSkill, ownsSubmission, init, refreshState, writeState, queueSync, staff, personnelAdmin, brandAdmin, managementBrand, canBootstrap, listProfiles, listSkillPartners, listOperationAuditLogs, updateProfile, editPerson, setAccountStatus, deleteAsset, inviteMember, batchInviteMembers, organizationDirectory, saveOrganizationDirectory, inviteOrganizationMembers, sendPasswordSetupEmail, saveReview, submitSelfReview, listReviewSubmissions, listNotifications, markNotificationRead, listSkillResources, listSkillDownloads, uploadSkill, resubmitSkill, downloadSkill, downloadShowcaseFile, recordSkillAccess, listSkillRatingSummaries, rateSkill, listSkillEvaluationCampaigns, createSkillEvaluationCampaign, submitSkillEvaluation, reviewSkill, deleteSkillResource, editSkill, get role() { return profile?.role; }, get profile() { return profile; }, readOnly, localPreview };
+  window.DfwsCloud = { managementAccess, canSubmitOwnSkill, ownsSubmission, init, refreshState, writeState, queueSync, staff, personnelAdmin, brandAdmin, managementBrand, canBootstrap, listProfiles, listSkillPartners, listOperationAuditLogs, updateProfile, editPerson, setAccountStatus, deleteAsset, inviteMember, batchInviteMembers, organizationDirectory, saveOrganizationDirectory, inviteOrganizationMembers, sendPasswordSetupEmail, saveReview, submitSelfReview, listReviewSubmissions, listNotifications, markNotificationRead, markAllNotificationsRead, listSkillResources, listSkillDownloads, uploadSkill, resubmitSkill, downloadSkill, downloadShowcaseFile, recordSkillAccess, listSkillRatingSummaries, rateSkill, listSkillEvaluationCampaigns, createSkillEvaluationCampaign, submitSkillEvaluation, reviewSkill, deleteSkillResource, editSkill, get role() { return profile?.role; }, get profile() { return profile; }, readOnly, localPreview };
 })();

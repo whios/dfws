@@ -144,3 +144,13 @@
 .file-version-review { background: #fff4df; color: #805400; }
 
 .resource-card-title { flex-wrap: wrap; }
+.inbox-tools {display:flex;flex-wrap:wrap;gap:8px;padding:14px 20px}
+.inbox-tools button {border:none;background:#eef3f3;color:#445b60;border-radius:20px;padding:7px 14px;cursor:pointer}
+.inbox-tools [aria-pressed=true] {background:#075258;color:white}
+.inbox-heading {margin:0;padding:10px 20px;font-size:14px;background:#edf4f3}
+#inbox-message:not(:empty) {padding:0 20px 14px;color:#245b60;font-size:13px}
+.notification-item > div:first-child {min-width:0;overflow-wrap:anywhere}
+.notification-side,.notification-item > button {flex-shrink:0}
+.notifications .section-title {flex-wrap:wrap;gap:10px}
+.submission-card:focus {outline:2px solid #06766e;outline-offset:-3px}
+@media(max-width:540px){.notification-item{flex-direction:column}.notification-side{display:flex;flex-wrap:wrap;align-items:center}}
