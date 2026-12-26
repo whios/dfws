@@ -448,10 +448,17 @@
     if (error) throw error;
     return data || [];
   }
+  async function markAllNotificationsRead() {
+    requireWritable();
+    if (!profile) throw new Error('请先登录后处理通知。');
+    const { error } = await client.from('notifications').update({ is_read: true })
+      .eq('recipient_id', profile.id).eq('is_read', false).neq('kind', 'skill_evaluation');
+    if (error) throw error;
+  }
   async function markNotificationRead(id) {
     requireWritable();
     if (!profile) throw new Error('请先登录后处理通知。');
-    const { error } = await client.from('notifications').update({ is_read: true }).eq('id', id);
+    const { error } = await client.from('notifications').update({ is_read: true }).eq('id', id).eq('recipient_id', profile.id).neq('kind', 'skill_evaluation');
     if (error) throw error;
   }
   async function listSkillResources(includeDownloads = false) {
@@ -784,5 +791,5 @@
   window.DfwsVersions = { list: listSkillVersions, review: reviewSkillVersion, preview: previewSkillVersion };
   // 仅云端完全为空时允许执行一次初始迁移；后续会话一律以云端数据初始化。
   const canBootstrap = () => !localPreview && !readOnly && Boolean(profile) && staff() && !remoteHasData;
-  window.DfwsCloud = { managementAccess, canSubmitOwnSkill, ownsSubmission, init, refreshState, writeState, queueSync, staff, personnelAdmin, brandAdmin, managementBrand, canBootstrap, listProfiles, listSkillPartners, listOperationAuditLogs, updateProfile, editPerson, setAccountStatus, deleteAsset, inviteMember, batchInviteMembers, organizationDirectory, saveOrganizationDirectory, inviteOrganizationMembers, sendPasswordSetupEmail, saveReview, submitSelfReview, listReviewSubmissions, listNotifications, markNotificationRead, listSkillResources, listSkillDownloads, uploadSkill, resubmitSkill, downloadSkill, downloadShowcaseFile, recordSkillAccess, listSkillRatingSummaries, rateSkill, listSkillEvaluationCampaigns, createSkillEvaluationCampaign, submitSkillEvaluation, reviewSkill, deleteSkillResource, editSkill, get role() { return profile?.role; }, get profile() { return profile; }, readOnly, localPreview };
+  window.DfwsCloud = { managementAccess, canSubmitOwnSkill, ownsSubmission, init, refreshState, writeState, queueSync, staff, personnelAdmin, brandAdmin, managementBrand, canBootstrap, listProfiles, listSkillPartners, listOperationAuditLogs, updateProfile, editPerson, setAccountStatus, deleteAsset, inviteMember, batchInviteMembers, organizationDirectory, saveOrganizationDirectory, inviteOrganizationMembers, sendPasswordSetupEmail, saveReview, submitSelfReview, listReviewSubmissions, listNotifications, markNotificationRead, markAllNotificationsRead, listSkillResources, listSkillDownloads, uploadSkill, resubmitSkill, downloadSkill, downloadShowcaseFile, recordSkillAccess, listSkillRatingSummaries, rateSkill, listSkillEvaluationCampaigns, createSkillEvaluationCampaign, submitSkillEvaluation, reviewSkill, deleteSkillResource, editSkill, get role() { return profile?.role; }, get profile() { return profile; }, readOnly, localPreview };
 })();

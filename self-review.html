@@ -7,7 +7,8 @@
     <title>AI 应用成果中心 | AI 应用成果与资产管理平台</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="overrides.css" />
-    <link rel="stylesheet" href="self-review.css?v=20261222" />
+    <link rel="stylesheet" href="self-review.css?v=inbox1" />
+    <link rel="stylesheet" href="upload-zone.css?v=1" />
   </head>
   <body class="self-review-page">
     <section id="auth-gate" class="auth-gate is-hidden" aria-label="登录">
@@ -165,7 +166,10 @@
         <div id="submission-list" class="submission-list"><p class="empty">正在加载提交反馈。</p></div>
       </section>
       <section class="notifications partner-view" data-partner-panel="notifications" aria-labelledby="notifications-title">
-        <div class="section-title"><div><p class="eyebrow">通知</p><h2 id="notifications-title">审核提醒</h2></div><span id="notification-count" class="sub">加载中</span></div>
+        <div class="section-title"><div><h2 id="notifications-title">通知中心</h2><span id="notification-count" class="sub">加载中</span></div>
+          <button type="button" class="button secondary" id="mark-all-notifications-read" disabled>全部标为已读</button></div>
+        <div class="inbox-tools"><button type="button" data-inbox="all" aria-pressed="true">全部</button><button type="button" data-inbox="unread" aria-pressed="false">未读消息</button><button type="button" data-inbox="tasks" aria-pressed="false">待处理</button></div>
+        <div id="inbox-message" role="status"></div>
         <div id="notification-list" class="notification-list"><p class="empty">正在加载通知。</p></div>
       </section>
       <section class="resource-library partner-view active" data-partner-panel="library" aria-labelledby="resource-library-title">
@@ -181,7 +185,8 @@
     <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <script src="supabase-config.js"></script>
     <script src="file-version.js?v=20261222"></script>
-    <script src="cloud.js?v=20261222-view"></script>
-    <script src="self-review.js?v=20261222-loading"></script>
+    <script src="cloud.js?v=inbox1"></script>
+    <script src="self-review.js?v=inbox1"></script>
+    <script src="upload-zone.js?v=1"></script>
   </body>
 </html>

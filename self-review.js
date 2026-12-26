@@ -204,7 +204,7 @@
   function renderSubmissions(data, campaigns = evaluationCampaigns) {
     const profile = window.DfwsCloud.profile;
     const ownResources = data.resources.filter((resource) => window.DfwsCloud.ownsSubmission(resource));
-    const returned = ownResources.filter((resource) => resource.status === 'rejected');
+    const returned = ownResources.filter(returnedProposal);
     $('#submission-count').textContent = `${ownResources.length} 项提交`;
     $('#submission-returned-count').textContent = returned.length;
     $('#submission-returned-count').classList.toggle('is-hidden', returned.length === 0);
@@ -218,6 +218,7 @@
     }).join('') : '<p class="empty">暂无归属你的成果。本人提交或管理员代提交后，审核进度会显示在这里。</p>';
     for (const [index, card] of [...$('#submission-list').querySelectorAll('.submission-card')].entries()) {
       const resource = ownResources[index];
+      card.dataset.ownId = resource.id;
       const versions = versionState.versions.filter(v => v.resource_id === resource.id);
       if (resource.status === 'published' && versionState.available && window.DfwsSkillOwnership.owns(resource)) {
         const pending = versions.some(v => v.status === 'pending');
@@ -262,20 +263,53 @@
     $('#skill-evaluation-message').textContent = campaign.response ? '已填写过评价，可在截止前更新。' : '';
     dialog.showModal();
   }
-  function renderNotifications(notifications, campaigns = []) {
-    const pending = campaigns.filter((item) => !item.response && new Date(item.closes_at).getTime() >= Date.now());
+  let inboxFilter = 'all';
+  let messages = [];
+  let reading = false;
+  function returnedProposal(resource) {
+    if (!window.DfwsSkillOwnership.owns(resource)) return null;
+    if (resource.status === 'rejected') return resource;
+    const latest = versionState.versions.find(v => v.resource_id === resource.id);
+    return resource.status === 'published' && latest?.status === 'rejected'
+      && latest.version_number === Number(resource.version_number || 1) + 1 ? latest : null;
+  }
+  function needsEvaluation(item) {
+    // Authors can see campaign summaries too. Only participants receive tasks.
+    const resource = resourceData.resources.find(r => r.id === item.resource_id);
+    return !item.response && new Date(item.closes_at).getTime() >= Date.now()
+      && resource?.uploaded_by !== window.DfwsCloud.profile?.id;
+  }
+  function renderNotifications() {
+    const campaigns = window.DfwsCloud.role === 'partner' ? evaluationCampaigns : [];
+    const notifications = messages;
+    const pending = campaigns.filter(needsEvaluation);
     const visibleNotifications = notifications.filter((item) => item.kind !== 'skill_evaluation');
     const unread = visibleNotifications.filter((item) => !item.is_read).length;
-    const count = unread + pending.length;
-    $('#notification-count').textContent = count ? `${count} 条待关注` : '暂无待关注';
+    const returned = resourceData.resources.filter(returnedProposal);
+    const tasks = returned.length + pending.length;
+    const count = tasks + visibleNotifications.filter(n => !n.is_read && !(n.kind === 'skill_rejected' && returned.some(r => r.id === n.skill_resource_id))).length;
+    $('#notification-count').textContent = unread + ' 条未读，' + tasks + ' 项待处理';
     $('#notification-unread-count').textContent = count;
     $('#notification-unread-count').classList.toggle('is-hidden', count === 0);
+    $('#mark-all-notifications-read').disabled = reading || !unread;
+    const corrections = returned.map(r => {
+      const item = returnedProposal(r);
+      return `<article class="notification-item"><div><h3>${esc(r.title)}${item !== r ? ' V' + Number(item.version_number) : ''} 需修改</h3><p>${esc(item.review_note || '请修改后重新提交')}</p></div><button class="button secondary" data-fix="${esc(r.id)}">去修改</button></article>`;
+    }).join('');
     const evaluationItems = pending.map((item) => `<article class="notification-item evaluation-notification unread"><div><h3>请评价近期使用成果</h3><p>${esc(item.resource_title || '未命名成果')} · 请在 ${new Date(item.closes_at).toLocaleDateString('zh-CN')} 前勾选本次使用是否提效、提质或暂无明显效果。</p></div><div class="notification-side"><button class="button secondary" data-open-evaluation="${item.id}">去评价</button></div></article>`).join('');
-    const notificationItems = visibleNotifications.map((item) => `<article class="notification-item ${item.is_read ? '' : 'unread'}"><div><h3>${esc(item.title)}</h3><p>${esc(item.body)}</p></div><div class="notification-side"><time>${new Date(item.created_at).toLocaleString('zh-CN', { hour12: false })}</time>${item.is_read ? '' : `<button class="action-link" data-notification-read="${item.id}">标为已读</button>`}</div></article>`).join('');
-    $('#notification-list').innerHTML = evaluationItems || notificationItems ? `${evaluationItems}${notificationItems}` : '<p class="empty">暂无审核通知。</p>';
+    const history = visibleNotifications.filter(n => inboxFilter !== 'unread' || !n.is_read).map(n => {
+      const own = resourceData.resources.find(r => r.id === n.skill_resource_id && window.DfwsCloud.ownsSubmission(r));
+      return `<article class="notification-item ${n.is_read ? '' : 'unread'}"><div><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p></div>
+        <div class="notification-side"><time>${new Date(n.created_at).toLocaleString('zh-CN',{hour12:false})}</time>
+        ${own ? `<button class="action-link" data-view-own="${esc(own.id)}">查看提交</button>` : ''}
+        ${n.is_read ? '' : `<button class="action-link" data-notification-read="${esc(n.id)}">标为已读</button>`}</div></article>`;
+    }).join('');
+    const todo = inboxFilter !== 'unread' && tasks ? '<h3 class="inbox-heading">待处理</h3>' + evaluationItems + corrections : '';
+    $('#notification-list').innerHTML = (todo + (inboxFilter !== 'tasks' && history ? '<h3 class="inbox-heading">审核消息</h3>' + history : ''))
+      || '<p class="empty">' + ({all:'暂无通知',unread:'暂无未读消息',tasks:'暂无待处理事项'})[inboxFilter] + '</p>';
   }
   function openNewEvaluationPrompt(campaigns) {
-    const pending = campaigns.filter((item) => !item.response && new Date(item.closes_at).getTime() >= Date.now());
+    const pending = campaigns.filter(needsEvaluation);
     if (!pending.length || window.DfwsCloud.profile?.role !== 'partner') return;
     // Evaluation is mandatory once assigned. A partner returning to the page
     // must see the unfinished task again, but an already-open dialog is not
@@ -283,15 +317,24 @@
     if ($('#skill-evaluation-dialog')?.open) return;
     openEvaluation(pending[0]);
   }
+  let requestId = 0;
   async function loadNotifications() {
+    const request = ++requestId;
     try {
-      const [notifications, campaigns] = await Promise.all([window.DfwsCloud.listNotifications(), window.DfwsCloud.listSkillEvaluationCampaigns(resourceData.resources).catch(() => [])]);
+      const [notifications, campaigns] = await Promise.all([window.DfwsCloud.listNotifications(), window.DfwsCloud.listSkillEvaluationCampaigns(resourceData.resources).catch(() => evaluationCampaigns)]);
+      if (request !== requestId) return;
+      if (messages.length && notifications[0]?.id !== messages[0]?.id) {
+        await loadResources();
+        if (request !== requestId) return;
+      }
+      messages = notifications;
       evaluationCampaigns = campaigns;
-      renderNotifications(notifications, window.DfwsCloud.profile?.role === 'partner' ? campaigns : []);
+      renderNotifications();
       renderSubmissions(resourceData, campaigns);
       openNewEvaluationPrompt(campaigns);
     }
     catch (error) {
+      if (request !== requestId) return;
       $('#notification-count').textContent = '通知加载失败';
       $('#notification-list').innerHTML = `<p class="empty">${esc(error.message || '通知加载失败')}</p>`;
     }
@@ -379,19 +422,49 @@
       evaluationCampaigns = await window.DfwsCloud.listSkillEvaluationCampaigns(resourceData.resources).catch(() => evaluationCampaigns);
       renderResources(resourceData);
       renderSubmissions(resourceData, evaluationCampaigns);
+      renderNotifications();
     } catch (error) {
       $('#resource-list').innerHTML = `<p class="empty">${esc(error.message || '成果库加载失败')}</p>`;
       $('#submission-list').innerHTML = `<p class="empty">${esc(error.message || '我的提交加载失败')}</p>`;
     }
   }
-  document.querySelectorAll('[data-partner-view]').forEach((tab) => tab.addEventListener('click', () => { showPartnerView(tab.dataset.partnerView); if (tab.dataset.partnerView === 'notifications') loadNotifications(); }));
+  document.querySelectorAll('[data-partner-view]').forEach((tab) => tab.addEventListener('click', () => { showPartnerView(tab.dataset.partnerView); if (tab.dataset.partnerView === 'notifications') { $('#inbox-message').textContent = ''; loadResources().then(loadNotifications); } }));
+  document.querySelectorAll('[data-inbox]').forEach(button => button.onclick = () => {
+    inboxFilter = button.dataset.inbox;
+    document.querySelectorAll('[data-inbox]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+    renderNotifications();
+  });
+  async function markRead(id) {
+    if (reading) return;
+    reading = true;
+    $('#mark-all-notifications-read').disabled = true;
+    try {
+      if (id) await window.DfwsCloud.markNotificationRead(id);
+      else await window.DfwsCloud.markAllNotificationsRead();
+      $('#inbox-message').textContent = id ? '已标为已读' : '审核消息已标为已读，待处理事项仍保留。';
+      await loadNotifications();
+    } catch (error) {
+      $('#inbox-message').textContent = '更新失败，请重试。' + error.message;
+    } finally {
+      reading = false;
+      $('#mark-all-notifications-read').disabled = !messages.some(n => !n.is_read && n.kind !== 'skill_evaluation');
+    }
+  }
+  $('#mark-all-notifications-read').onclick = () => markRead();
   $('#notification-list').addEventListener('click', async (event) => {
     const campaignId = event.target.dataset.openEvaluation;
     if (campaignId) { openEvaluation(evaluationCampaigns.find((item) => item.id === campaignId)); return; }
-    const id = event.target.dataset.notificationRead;
-    if (!id) return;
-    try { event.target.disabled = true; await window.DfwsCloud.markNotificationRead(id); await loadNotifications(); }
-    catch (error) { event.target.disabled = false; $('#form-message').textContent = error.message || '通知状态更新失败，请稍后重试。'; }
+    const { notificationRead, fix, viewOwn } = event.target.dataset;
+    if (notificationRead) return markRead(notificationRead);
+    if (fix) return editSubmission(fix);
+    if (viewOwn) {
+      const card = [...document.querySelectorAll('.submission-card')].find(c => c.dataset.ownId === viewOwn);
+      if (!card) return;
+      showPartnerView('submissions');
+      card.tabIndex = -1;
+      card.focus();
+      card.scrollIntoView({block:'center'});
+    }
   });
   document.querySelectorAll('.form-accordion').forEach((block) => block.addEventListener('toggle', syncSubmissionSteps));
   const syncOtherEffectField = () => {
@@ -410,13 +483,19 @@
     const block = event.target.closest('.form-accordion');
     if (block) { block.open = true; syncSubmissionSteps(); }
   }, true);
-  $('#submission-list').addEventListener('click', (event) => {
-    const id = event.target.dataset.resubmit;
+  $('#submission-list').addEventListener('click', event => editSubmission(event.target.dataset.resubmit));
+  function editSubmission(id) {
+    if (resourceSubmitInFlight) return;
     if (!id) return;
     const resource = resourceData.resources.find((item) => item.id === id);
     if (!resource || !['rejected','published'].includes(resource.status) || !window.DfwsSkillOwnership.owns(resource)) return;
     if (resource.status === 'published' && (!versionState.available || versionState.versions.some(v => v.resource_id === resource.id && v.status === 'pending'))) return;
     const latest = versionState.versions.find(v => v.resource_id === id);
+    if (resubmittingResource?.id === id) { showPartnerView('submit'); return; }
+    const draft = currentSubmissionDraft();
+    if ((draft.title || draft.scenario || draft.evidence || draft.effectTypes.length || $('#submission-draft-status').textContent || $('#skill-file').files.length || $('#skill-showcase-file').files.length)
+      && !confirm('打开此成果将替换当前草稿和已选文件，是否继续？')) return;
+    clearSubmissionValidation();
     const original = resource;
     // A returned proposal is editable; the released resource itself stays intact.
     const editing = resource.status === 'published' && latest?.status === 'rejected' && latest.version_number === Number(resource.version_number || 1) + 1 ? { ...resource, ...latest.payload } : resource;
@@ -429,7 +508,7 @@
     $('#skill-scenario').value = fields.scenario || '';
     $('#skill-showcase-links').value = fields.showcaseLinks || '';
     $('#skill-showcase-note').value = fields.showcaseNote || '';
-    $('#skill-showcase-file').value = '';
+    $('#skill-showcase-file').value = ''; $('#skill-showcase-file').dispatchEvent(new Event('upload-reset'));
     $('#skill-showcase-file-status').textContent = fields.showcaseFileName ? `原展示附件：${fields.showcaseFileName}；如需替换请重新选择文件` : '未选择展示附件';
     document.querySelectorAll('input[name="skill-effect-type"]').forEach((input) => { input.checked = (fields.effectTypes || '').split('、').includes(input.value); });
     $('#skill-effect-other').value = fields.effectOther || '';
@@ -443,7 +522,7 @@
     $('#skill-output').value = fields.output || '';
     $('#evidence-url').value = fields.evidence || '';
     $('#skill-tested').checked = false;
-    $('#skill-file').value = '';
+    $('#skill-file').value = ''; $('#skill-file').dispatchEvent(new Event('upload-reset'));
     $('#skill-file-status').textContent = editing.file_name ? `已保留文件：${editing.file_name}。本次不选择新文件将继续使用此文件；如需替换，请重新选择。` : '请重新选择 Skill 文件包。';
     $('#form-message').textContent = '已带回原提交内容。请按审核说明修改，保存后将更新原成果并重新进入审核。';
     $('#self-review-form [type="submit"]').textContent = '保存修改并重新提交';
@@ -452,7 +531,7 @@
     syncVersionForm();
     saveSubmissionDraft();
     $('#skill-title').focus();
-  });
+  }
   $('#cancel-skill-version').addEventListener('click', () => {
     if (!confirm('取消后将清空本次更新表单，旧版本不受影响。确定取消？')) return;
     $('#self-review-form').reset();
@@ -461,19 +540,10 @@
     clearSubmissionDraft();
     syncOtherEffectField();
     syncVersionForm();
+    $('#skill-showcase-file-status').textContent = '未选择展示附件';
     $('#skill-file-status').textContent = '请选择成果文件。';
   });
   $('#evidence-url').addEventListener('blur', (event) => { event.target.value = normalizeEvidence(event.target.value); saveSubmissionDraft(); });
-  $('#skill-file').addEventListener('change', (event) => {
-    const file = event.target.files[0];
-    event.target.removeAttribute('aria-invalid');
-    event.target.classList.remove('form-validation-invalid');
-    $('#skill-file-status').textContent = file ? `本次将替换为：${file.name} · ${formatSize(file.size)}` : '未选择新文件；重新提交时将继续使用原 Skill 文件包。';
-  });
-  $('#skill-showcase-file').addEventListener('change', (event) => {
-    const file = event.target.files[0];
-    $('#skill-showcase-file-status').textContent = file ? `${file.name} · ${formatSize(file.size)}` : '未选择展示附件';
-  });
   function buildResourceDescription(evidence) {
     return [
       `成果类型：${$('#skill-type').value}`,
@@ -564,6 +634,10 @@
       resourceSubmitInFlight = true;
       submit.disabled = true;
       submit.setAttribute('aria-busy', 'true');
+      const progress = document.createElement('progress');
+      progress.className = 'upload-progress';
+      progress.setAttribute('aria-label','正在提交');
+      submit.before(progress);
       submit.textContent = '正在上传...';
       setStatus('成果上传中');
       const submittingVersion = resubmittingResource?.status === 'published';
@@ -577,7 +651,7 @@
       $('#skill-scenario').value = '';
       $('#skill-showcase-links').value = '';
       $('#skill-showcase-note').value = '';
-      $('#skill-showcase-file').value = '';
+      $('#skill-showcase-file').value = ''; $('#skill-showcase-file').dispatchEvent(new Event('upload-reset'));
       $('#skill-showcase-file-status').textContent = '未选择展示附件';
       document.querySelectorAll('input[name="skill-effect-type"]').forEach((input) => { input.checked = false; });
       syncOtherEffectField();
@@ -591,7 +665,7 @@
       $('#evidence-url').value = '';
       $('#skill-guide-in-evidence').checked = false;
       $('#skill-tested').checked = false;
-      $('#skill-file').value = '';
+      $('#skill-file').value = ''; $('#skill-file').dispatchEvent(new Event('upload-reset'));
       $('#skill-file-status').textContent = '成果已提交，等待审核';
       resubmittingResource = null;
       restoredResubmissionId = null;
@@ -603,10 +677,11 @@
       setStatus('成果已提交');
       await loadResources();
     } catch (error) {
-      $('#form-message').textContent = error.message || '成果上传失败，请稍后重试。';
+      $('#form-message').textContent = (error.message || '成果上传失败') + '。请检查后再次点击提交。';
       setStatus('上传失败');
     } finally {
       resourceSubmitInFlight = false;
+      submit.form.querySelector('.upload-progress')?.remove();
       submit.disabled = false;
       submit.removeAttribute('aria-busy');
       syncVersionForm();
@@ -639,7 +714,8 @@
       }
       if (window.DfwsCloud.profile) {
         setStatus('云端已连接');
-        await Promise.all([loadResources(), loadNotifications()]);
+        await loadResources();
+        await loadNotifications();
         setInterval(loadNotifications, 30000);
       }
     } catch (error) { setStatus('云端连接失败'); $('#form-message').textContent = error.message || '云端连接失败，请稍后重试。'; }

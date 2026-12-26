@@ -1,0 +1,13 @@
+.upload-label { min-width:0; }
+.upload-zone { position:relative; display:grid; justify-items:center; text-align:center; gap:5px; padding:19px 12px; background:#f7fbfa; color:#07585a; border:1.5px dashed #88afae; border-radius:10px; overflow-wrap:anywhere; min-width:0; }
+.upload-zone strong { font-size:14px; max-width:100%; }
+.upload-zone small { color:#526971; font-size:12px; font-weight:400; }
+.upload-zone:hover,.upload-zone:focus-within,.upload-zone.over { border-color:#007970; background:#e6f6f2; outline:2px solid #97d8ca; }
+.upload-zone:has([aria-invalid=true]) { border-color:#ba3e2d; background:#fff4f1; }
+.upload-zone:has(:disabled) { opacity:.6; }
+.upload-zone input[type=file] { position:absolute!important; inset:0; opacity:0; cursor:pointer; width:100%!important; height:100%!important; margin:0; }
+.upload-error { color:#a63421; font-size:13px; overflow-wrap:anywhere; }
+.upload-error:empty,.upload-remove[hidden] { display:none!important; }
+.upload-remove,.upload-error { grid-column:1/-1; justify-self:start; }
+.upload-label:has(+ p + .upload-remove:not([hidden])) + p { display:none!important; }
+form progress.upload-progress { width:100%; accent-color:#007970; grid-column:1/-1; height:7px; }
